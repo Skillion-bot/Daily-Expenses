@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Phase 4: Entity Validators
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['amount', 'type', 'categoryId', 'accountId', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().size() == 7
+        && data.amount is number
+        && data.amount >= 0
+        && data.type in ['expense', 'income']
+        && data.categoryId is string && data.categoryId.size() <= 100
+        && data.accountId is string && data.accountId.size() <= 100
+        && data.date is string && data.date.size() <= 20
+        && data.note is string && data.note.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(data) {
+      return data.keys().hasAll(['categoryId', 'limit', 'updatedAt'])
+        && data.keys().size() == 3
+        && data.categoryId is string && data.categoryId.size() <= 100
+        && data.limit is number
+        && data.limit >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['currency', 'darkMode', 'monthlyBudget', 'updatedAt'])
+        && data.keys().size() == 4
+        && data.currency is string && data.currency.size() <= 5
+        && data.darkMode is bool
+        && data.monthlyBudget is number
+        && data.monthlyBudget >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. User Root
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) 
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'darkMode', 'monthlyBudget', 'updatedAt']);
+
+      // 2. Transactions
+      match /transactions/{transactionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        
+        allow create: if isOwner(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+          
+        allow update: if isOwner(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'type', 'categoryId', 'accountId', 'date', 'note', 'updatedAt']);
+          
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      // 3. Budgets
+      match /budgets/{categoryId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        
+        allow create: if isOwner(userId) && isValidId(categoryId)
+          && isValidBudget(incoming())
+          && incoming().updatedAt == request.time;
+          
+        allow update: if isOwner(userId) && isValidId(categoryId)
+          && isValidBudget(incoming())
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['limit', 'updatedAt'])
+          );
+          
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+    }
+  }
+}

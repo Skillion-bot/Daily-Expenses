@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single financial transaction (expense or income)",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["expense", "income"] },
+        "categoryId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["amount", "type", "categoryId", "accountId", "date"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly spending limit for a specific category",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "limit": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "limit"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "User preferences and global budget settings",
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string" },
+        "darkMode": { "type": "boolean" },
+        "monthlyBudget": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "Settings",
+      "description": "User global settings"
+    },
+    "users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User transaction history"
+    },
+    "users/{userId}/budgets/{categoryId}": {
+      "schema": "Budget",
+      "description": "User category-specific budgets"
+    }
+  }
+}
